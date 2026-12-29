@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated platform user profile with role assignment and language preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "operator", "driver"] },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "language": { "type": "string", "enum": ["en", "si", "ta"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "standId", "language", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Trusted administrator marker document used for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "assignedBy", "createdAt"]
+    },
+    "ThreeWheelerStand": {
+      "title": "ThreeWheelerStand",
+      "description": "Physical three-wheeler parking stand with isolated queue and fairness settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "capacity": { "type": "number" },
+        "avgRideDurationMin": { "type": "number" },
+        "baseFareLkr": { "type": "number" },
+        "currentCursorQueueNo": { "type": "number" },
+        "totalCompletedRides": { "type": "number" },
+        "fairnessWindowRides": { "type": "number" },
+        "recoveryPriorityEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "city", "capacity", "avgRideDurationMin", "currentCursorQueueNo", "totalCompletedRides", "active", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Registered three-wheeler driver bound to a permanent queue number within a stand.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "queueNumber": { "type": "number" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "vehiclePlate": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "vehicleColor": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["available", "temporarily_absent", "on_ride", "on_break", "offline"] },
+        "completedRidesTotal": { "type": "number" },
+        "completedRidesToday": { "type": "number" },
+        "completedRidesWeek": { "type": "number" },
+        "completedRidesMonth": { "type": "number" },
+        "missedTurnsCount": { "type": "number" },
+        "pendingRecoveryCount": { "type": "number" },
+        "exchangeGivenCount": { "type": "number" },
+        "exchangeTakenCount": { "type": "number" },
+        "consecutiveRides": { "type": "number" },
+        "qrToken": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "queueNumber", "fullName", "vehiclePlate", "status", "completedRidesTotal", "completedRidesToday", "pendingRecoveryCount", "qrToken", "active", "createdAt", "updatedAt"]
+    },
+    "MissedTurn": {
+      "title": "MissedTurn",
+      "description": "Pending missed ride opportunity created when an unavailable driver is skipped.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coveredByDriverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "enum": ["temporarily_absent", "on_break", "offline", "exchange_given"] },
+        "status": { "type": "string", "enum": ["pending", "restored", "fulfilled", "waived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "driverId", "coveredByDriverId", "rideId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "RideAllocation": {
+      "title": "RideAllocation",
+      "description": "Ride request and allocation ledger entry tracking original and actual driver.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idempotencyKey": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pickupLocation": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "destination": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "passengerCount": { "type": "number" },
+        "estimatedFareLkr": { "type": "number" },
+        "estimatedDurationMin": { "type": "number" },
+        "originalDriverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "actualDriverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "allocationType": { "type": "string", "enum": ["normal_queue", "turn_recovery", "absence_cover", "ride_exchange", "manual_override"] },
+        "status": { "type": "string", "enum": ["requested", "allocated", "in_progress", "completed", "cancelled"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "idempotencyKey", "pickupLocation", "destination", "allocationType", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "RideExchange": {
+      "title": "RideExchange",
+      "description": "Digital ride exchange request between two drivers requiring confirmation and approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromDriverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toDriverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending_peer", "pending_approval", "approved", "rejected"] },
+        "requestedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "rideId", "fromDriverId", "toDriverId", "reason", "status", "requestedByUid", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted queue, allocation, recovery, and exchange notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "type": { "type": "string", "enum": ["turn_approaching", "ride_allocated", "turn_skipped", "opportunity_restored", "exchange_requested", "exchange_approved", "queue_changed"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "type", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Driver complaint regarding fairness, unauthorized transfers, queue errors, or disputes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["unfair_allocation", "unauthorized_transfer", "incorrect_queue", "driver_dispute"] },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "resolutionNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "driverId", "submittedByUid", "category", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit event recorded for queue accountability.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "standId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standId", "actorUid", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profile documents without PII."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Trusted admin role registry."
+    },
+    "/stands/{standId}": {
+      "schema": { "$ref": "#/entities/ThreeWheelerStand" },
+      "description": "Multi-stand configuration and live cursor metadata."
+    },
+    "/stands/{standId}/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Drivers registered at a specific stand."
+    },
+    "/stands/{standId}/missedTurns/{turnId}": {
+      "schema": { "$ref": "#/entities/MissedTurn" },
+      "description": "Pending missed turn recovery records for a stand."
+    },
+    "/stands/{standId}/rides/{rideId}": {
+      "schema": { "$ref": "#/entities/RideAllocation" },
+      "description": "Ride requests, allocations, and history for a stand."
+    },
+    "/stands/{standId}/exchanges/{exchangeId}": {
+      "schema": { "$ref": "#/entities/RideExchange" },
+      "description": "Digital ride exchange workflows for a stand."
+    },
+    "/stands/{standId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Stand and driver notifications."
+    },
+    "/stands/{standId}/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Fairness complaints and dispute resolutions."
+    },
+    "/stands/{standId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit trail."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TukQueue",
+  "description": "Smart Three-Wheeler Queue Management and Intelligent Fair Ride Allocation System for Sri Lankan parking stands.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

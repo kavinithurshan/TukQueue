@@ -1,0 +1,456 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(val) {
+      return val is string && val.size() <= 128 && val.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'prabakarankavinithurshan@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isStandMember() {
+      return isAdmin() || (isVerified() && exists(/databases/$(database)/documents/users/$(request.auth.uid)));
+    }
+
+    function isOperatorOrAdmin() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'operator']
+      );
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'si', 'ta'];
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'operator', 'driver'];
+    }
+
+    function isValidDriverStatus(status) {
+      return status in ['available', 'temporarily_absent', 'on_ride', 'on_break', 'offline'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'standId', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'standId', 'driverId', 'language', 'theme', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && isValidId(data.standId)
+        && (!('driverId' in data) || isValidOptionalId(data.driverId))
+        && isValidLanguage(data.language)
+        && (!('theme' in data) || data.theme in ['light', 'dark'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'assignedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'assignedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStand(data) {
+      return data.keys().hasAll(['id', 'name', 'city', 'capacity', 'avgRideDurationMin', 'currentCursorQueueNo', 'totalCompletedRides', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'city', 'district', 'capacity', 'avgRideDurationMin', 'baseFareLkr', 'currentCursorQueueNo', 'totalCompletedRides', 'fairnessWindowRides', 'recoveryPriorityEnabled', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && (!('district' in data) || (data.district is string && data.district.size() >= 2 && data.district.size() <= 80))
+        && data.capacity is number && data.capacity >= 1 && data.capacity <= 500
+        && data.avgRideDurationMin is number && data.avgRideDurationMin >= 1 && data.avgRideDurationMin <= 180
+        && (!('baseFareLkr' in data) || (data.baseFareLkr is number && data.baseFareLkr >= 0 && data.baseFareLkr <= 10000))
+        && data.currentCursorQueueNo is number && data.currentCursorQueueNo >= 1
+        && data.totalCompletedRides is number && data.totalCompletedRides >= 0
+        && (!('fairnessWindowRides' in data) || (data.fairnessWindowRides is number && data.fairnessWindowRides >= 1 && data.fairnessWindowRides <= 50))
+        && (!('recoveryPriorityEnabled' in data) || data.recoveryPriorityEnabled is bool)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriver(data) {
+      return data.keys().hasAll(['id', 'standId', 'queueNumber', 'fullName', 'vehiclePlate', 'status', 'completedRidesTotal', 'completedRidesToday', 'pendingRecoveryCount', 'qrToken', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'ownerUid', 'queueNumber', 'fullName', 'vehiclePlate', 'vehicleColor', 'status', 'completedRidesTotal', 'completedRidesToday', 'completedRidesWeek', 'completedRidesMonth', 'missedTurnsCount', 'pendingRecoveryCount', 'exchangeGivenCount', 'exchangeTakenCount', 'consecutiveRides', 'qrToken', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && (!('ownerUid' in data) || isValidOptionalId(data.ownerUid))
+        && data.queueNumber is number && data.queueNumber >= 1 && data.queueNumber <= 999
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.vehiclePlate is string && data.vehiclePlate.size() >= 3 && data.vehiclePlate.size() <= 24
+        && (!('vehicleColor' in data) || (data.vehicleColor is string && data.vehicleColor.size() <= 40))
+        && isValidDriverStatus(data.status)
+        && data.completedRidesTotal is number && data.completedRidesTotal >= 0
+        && data.completedRidesToday is number && data.completedRidesToday >= 0
+        && (!('completedRidesWeek' in data) || (data.completedRidesWeek is number && data.completedRidesWeek >= 0))
+        && (!('completedRidesMonth' in data) || (data.completedRidesMonth is number && data.completedRidesMonth >= 0))
+        && (!('missedTurnsCount' in data) || (data.missedTurnsCount is number && data.missedTurnsCount >= 0))
+        && data.pendingRecoveryCount is number && data.pendingRecoveryCount >= 0
+        && (!('exchangeGivenCount' in data) || (data.exchangeGivenCount is number && data.exchangeGivenCount >= 0))
+        && (!('exchangeTakenCount' in data) || (data.exchangeTakenCount is number && data.exchangeTakenCount >= 0))
+        && (!('consecutiveRides' in data) || (data.consecutiveRides is number && data.consecutiveRides >= 0))
+        && data.qrToken is string && data.qrToken.size() >= 6 && data.qrToken.size() <= 128
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMissedTurn(data) {
+      return data.keys().hasAll(['id', 'standId', 'driverId', 'coveredByDriverId', 'rideId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'driverId', 'coveredByDriverId', 'rideId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && isValidId(data.driverId)
+        && isValidId(data.coveredByDriverId)
+        && isValidId(data.rideId)
+        && data.reason in ['temporarily_absent', 'on_break', 'offline', 'exchange_given']
+        && data.status in ['pending', 'restored', 'fulfilled', 'waived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRide(data) {
+      return data.keys().hasAll(['id', 'standId', 'idempotencyKey', 'pickupLocation', 'destination', 'allocationType', 'status', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'idempotencyKey', 'pickupLocation', 'destination', 'passengerCount', 'estimatedFareLkr', 'estimatedDurationMin', 'originalDriverId', 'actualDriverId', 'allocationType', 'status', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && isValidId(data.idempotencyKey)
+        && data.pickupLocation is string && data.pickupLocation.size() >= 2 && data.pickupLocation.size() <= 160
+        && data.destination is string && data.destination.size() >= 2 && data.destination.size() <= 160
+        && (!('passengerCount' in data) || (data.passengerCount is number && data.passengerCount >= 1 && data.passengerCount <= 5))
+        && (!('estimatedFareLkr' in data) || (data.estimatedFareLkr is number && data.estimatedFareLkr >= 0 && data.estimatedFareLkr <= 100000))
+        && (!('estimatedDurationMin' in data) || (data.estimatedDurationMin is number && data.estimatedDurationMin >= 1 && data.estimatedDurationMin <= 480))
+        && (!('originalDriverId' in data) || isValidOptionalId(data.originalDriverId))
+        && (!('actualDriverId' in data) || isValidOptionalId(data.actualDriverId))
+        && data.allocationType in ['normal_queue', 'turn_recovery', 'absence_cover', 'ride_exchange', 'manual_override']
+        && data.status in ['requested', 'allocated', 'in_progress', 'completed', 'cancelled']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExchange(data) {
+      return data.keys().hasAll(['id', 'standId', 'rideId', 'fromDriverId', 'toDriverId', 'reason', 'status', 'requestedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'rideId', 'fromDriverId', 'toDriverId', 'reason', 'status', 'requestedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && isValidId(data.rideId)
+        && isValidId(data.fromDriverId)
+        && isValidId(data.toDriverId)
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300
+        && data.status in ['pending_peer', 'pending_approval', 'approved', 'rejected']
+        && isValidId(data.requestedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'standId', 'type', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'targetUserUid', 'type', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && (!('targetUserUid' in data) || isValidOptionalId(data.targetUserUid))
+        && data.type in ['turn_approaching', 'ride_allocated', 'turn_skipped', 'opportunity_restored', 'exchange_requested', 'exchange_approved', 'queue_changed']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 400
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll(['id', 'standId', 'driverId', 'submittedByUid', 'category', 'subject', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'standId', 'driverId', 'submittedByUid', 'category', 'subject', 'description', 'status', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && isValidId(data.driverId)
+        && isValidId(data.submittedByUid)
+        && data.category in ['unfair_allocation', 'unauthorized_transfer', 'incorrect_queue', 'driver_dispute']
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1000
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'standId', 'actorUid', 'action', 'detail', 'createdAt'])
+        && data.keys().hasOnly(['id', 'standId', 'actorUid', 'action', 'detail', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.standId)
+        && isValidId(data.actorUid)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.detail is string && data.detail.size() >= 2 && data.detail.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- Users Collection ----------
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().role == 'driver');
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'theme', 'standId', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---------- Admins Collection ----------
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ---------- Stands & Subcollections ----------
+    match /stands/{standId} {
+      allow get: if isVerified() && isValidId(standId) && isStandMember();
+      allow list: if isVerified() && resource.data.active is bool && (isAdmin() || isStandMember());
+      allow create: if isAdmin() && isValidId(standId) && isValidStand(incoming())
+        && incoming().id == standId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(standId) && isValidStand(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOperatorOrAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentCursorQueueNo', 'totalCompletedRides', 'avgRideDurationMin', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(standId);
+
+      // Drivers
+      match /drivers/{driverId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(driverId) && isStandMember();
+        allow list: if isVerified() && resource.data.standId == standId && isStandMember();
+        allow create: if isAdmin() && isValidId(standId) && isValidId(driverId) && isValidDriver(incoming())
+          && incoming().id == driverId
+          && incoming().standId == standId
+          && exists(/databases/$(database)/documents/stands/$(standId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(standId) && isValidId(driverId) && isValidDriver(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOperatorOrAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'completedRidesTotal', 'completedRidesToday', 'completedRidesWeek',
+                'completedRidesMonth', 'missedTurnsCount', 'pendingRecoveryCount',
+                'exchangeGivenCount', 'exchangeTakenCount', 'consecutiveRides', 'updatedAt'
+              ])
+            ) ||
+            (
+              existing().ownerUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(driverId);
+      }
+
+      // Missed Turns
+      match /missedTurns/{turnId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(turnId) && isStandMember();
+        allow list: if isVerified() && resource.data.standId == standId && isStandMember();
+        allow create: if isOperatorOrAdmin() && isValidId(standId) && isValidId(turnId) && isValidMissedTurn(incoming())
+          && incoming().id == turnId
+          && incoming().standId == standId
+          && exists(/databases/$(database)/documents/stands/$(standId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOperatorOrAdmin() && isValidId(standId) && isValidId(turnId) && isValidMissedTurn(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().driverId == existing().driverId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (existing().status in ['pending', 'restored'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])));
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(turnId);
+      }
+
+      // Rides & Allocations
+      match /rides/{rideId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(rideId) && isStandMember();
+        allow list: if isVerified() && resource.data.standId == standId && isStandMember();
+        allow create: if isOperatorOrAdmin() && isValidId(standId) && isValidId(rideId) && isValidRide(incoming())
+          && incoming().id == rideId
+          && incoming().standId == standId
+          && incoming().createdByUid == request.auth.uid
+          && exists(/databases/$(database)/documents/stands/$(standId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(standId) && isValidId(rideId) && isValidRide(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOperatorOrAdmin()
+              && !(existing().status in ['completed', 'cancelled'])
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'originalDriverId', 'actualDriverId', 'allocationType', 'estimatedDurationMin', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(rideId);
+      }
+
+      // Ride Exchanges
+      match /exchanges/{exchangeId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(exchangeId) && isStandMember();
+        allow list: if isVerified() && resource.data.standId == standId && isStandMember();
+        allow create: if isStandMember() && isValidId(standId) && isValidId(exchangeId) && isValidExchange(incoming())
+          && incoming().id == exchangeId
+          && incoming().standId == standId
+          && incoming().requestedByUid == request.auth.uid
+          && (isOperatorOrAdmin() || incoming().status == 'pending_peer')
+          && exists(/databases/$(database)/documents/stands/$(standId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(standId) && isValidId(exchangeId) && isValidExchange(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().fromDriverId == existing().fromDriverId
+          && incoming().toDriverId == existing().toDriverId
+          && incoming().requestedByUid == existing().requestedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              !(existing().status in ['approved', 'rejected'])
+              && (
+                (isOperatorOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                (incoming().status == 'pending_approval' && existing().status == 'pending_peer' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              )
+            )
+          );
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(exchangeId);
+      }
+
+      // Notifications
+      match /notifications/{notificationId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(notificationId) && isStandMember();
+        allow list: if isVerified() && resource.data.standId == standId && isStandMember();
+        allow create: if isStandMember() && isValidId(standId) && isValidId(notificationId) && isValidNotification(incoming())
+          && incoming().id == notificationId
+          && incoming().standId == standId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isStandMember() && isValidId(standId) && isValidId(notificationId) && isValidNotification(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(notificationId);
+      }
+
+      // Complaints
+      match /complaints/{complaintId} {
+        allow get: if isVerified() && isValidId(standId) && isValidId(complaintId) && (isAdmin() || existing().submittedByUid == request.auth.uid);
+        allow list: if isVerified() && resource.data.standId == standId && (isAdmin() || resource.data.submittedByUid == request.auth.uid);
+        allow create: if isStandMember() && isValidId(standId) && isValidId(complaintId) && isValidComplaint(incoming())
+          && incoming().id == complaintId
+          && incoming().standId == standId
+          && incoming().submittedByUid == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(standId) && isValidId(complaintId) && isValidComplaint(incoming())
+          && incoming().id == existing().id
+          && incoming().standId == existing().standId
+          && incoming().driverId == existing().driverId
+          && incoming().submittedByUid == existing().submittedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              existing().submittedByUid == request.auth.uid
+              && !(existing().status in ['resolved', 'dismissed'])
+              && incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'description', 'updatedAt'])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(standId) && isValidId(complaintId);
+      }
+
+      // Append-Only Audit Logs
+      match /auditLogs/{logId} {
+        allow get: if isAdmin() && isValidId(standId) && isValidId(logId);
+        allow list: if isAdmin() && resource.data.standId == standId;
+        allow create: if isStandMember() && isValidId(standId) && isValidId(logId) && isValidAuditLog(incoming())
+          && incoming().id == logId
+          && incoming().standId == standId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
